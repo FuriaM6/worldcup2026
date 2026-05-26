@@ -1,0 +1,108 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id          String   @id @default(cuid())
+  displayName String
+  avatarColor String   @default("#10B981")
+  avatarIcon  String   @default("⚽")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  bracket Bracket?
+}
+
+model Bracket {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  isLocked  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Cached scores (recalculated by admin)
+  currentScore     Int @default(0)
+  maxPossibleScore Int @default(0)
+
+  groupPredictions    GroupPrediction[]
+  knockoutPredictions KnockoutPrediction[]
+}
+
+// User's prediction for group stage ordering
+model GroupPrediction {
+  id        String  @id @default(cuid())
+  bracketId String
+  bracket   Bracket @relation(fields: [bracketId], references: [id])
+  groupId   String  // "A" through "L"
+
+  firstPlaceId  String // team id
+  secondPlaceId String
+  thirdPlaceId  String
+  fourthPlaceId String
+
+  @@unique([bracketId, groupId])
+}
+
+// User's prediction for each knockout match slot
+model KnockoutPrediction {
+  id        String  @id @default(cuid())
+  bracketId String
+  bracket   Bracket @relation(fields: [bracketId], references: [id])
+
+  // Match slot: "R32_1" through "R32_16", "R16_1" through "R16_8",
+  //             "QF_1" through "QF_4", "SF_1", "SF_2", "THIRD", "FINAL"
+  matchSlot    String
+  winnerId     String // predicted winner team id
+  winnerScore  Int    @default(0)
+  loserScore   Int    @default(0)
+
+  pointsEarned Int     @default(0)
+  isResolved   Boolean @default(false)
+
+  @@unique([bracketId, matchSlot])
+}
+
+// Official match results (entered by admin)
+model MatchResult {
+  id       String @id @default(cuid())
+  matchSlot String @unique // same slot system as above
+
+  team1Id    String
+  team2Id    String
+  team1Goals Int
+  team2Goals Int
+  winnerId   String? // null if draw (only in group stage)
+
+  playedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// Official group stage results
+model GroupResult {
+  id      String @id @default(cuid())
+  groupId String @unique // "A" through "L"
+
+  firstPlaceId  String
+  secondPlaceId String
+  thirdPlaceId  String
+  fourthPlaceId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TournamentSettings {
+  id           String   @id @default("singleton")
+  isLocked     Boolean  @default(false) // locks all bracket submissions
+  currentPhase String   @default("REGISTRATION") // REGISTRATION, GROUP, R32, R16, QF, SF, FINAL, COMPLETE
+  startDate    DateTime @default("2026-06-11T00:00:00Z")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
